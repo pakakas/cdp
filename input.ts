@@ -97,6 +97,25 @@ export async function clearInput(cdp: any, selector?: string): Promise<void> {
 
 export async function insertText(cdp: any, text: string): Promise<void> {
   await cdpSend(cdp, "Input.insertText", { text });
+
+  // Verifikasi DOM activeElement terisi. Jika belum (misal di contenteditable div Google), isi via DOM event secara langsung.
+  await cdpEvaluate(cdp, `
+    (() => {
+      const textToSet = ${JSON.stringify(text)};
+      const el = document.activeElement || document.querySelector('[role="textbox"], textarea[name="q"], textarea, input[name="q"]');
+      if (!el) return;
+      const currentVal = el.value || el.textContent || el.innerText || '';
+      if (!currentVal || currentVal.trim() === '') {
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+          (el as HTMLInputElement).value = textToSet;
+        } else {
+          el.textContent = textToSet;
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    })()
+  `);
 }
 
 export async function fillAndSubmit(
