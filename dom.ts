@@ -89,13 +89,30 @@ export async function readActiveElementValue(cdp: any, selector?: string): Promi
       };
 
       const els = Array.from(document.querySelectorAll(${JSON.stringify(targetSelector)}));
-      const el = els.find(isVisible) || els[0] || null;
-      if (!el) return "";
+      const active = document.activeElement;
+      const getValue = (el) => {
+        if (!el) return "";
+        const valProp = ('value' in el && typeof el.value === 'string') ? el.value : '';
+        const textProp = (el.innerText || el.textContent || '').trim();
+        return valProp && valProp.length > 0 ? valProp : textProp;
+      };
 
-      const valProp = ('value' in el && typeof (el as HTMLInputElement).value === 'string') ? (el as HTMLInputElement).value : '';
-      const textProp = (el.innerText || el.textContent || '').trim();
-      
-      return (valProp && valProp.length > 0 ? valProp : textProp) || "";
+      // 1. Cek document.activeElement jika ada di els
+      if (active && els.includes(active)) {
+        const activeVal = getValue(active);
+        if (activeVal && activeVal.length > 0) return activeVal;
+      }
+
+      // 2. Cari elemen manapun yang nilainya sudah terisi
+      for (const e of els) {
+        if (!isVisible(e)) continue;
+        const v = getValue(e);
+        if (v && v.length > 0) return v;
+      }
+
+      // 3. Fallback elemen visible pertama
+      const el = els.find(isVisible) || els[0] || null;
+      return getValue(el);
     })()
   `);
   return val ?? "";
