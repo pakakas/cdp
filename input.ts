@@ -52,17 +52,17 @@ export async function pressEnterKey(cdp: any, selector?: string): Promise<void> 
     windowsVirtualKeyCode: 13,
     key: "Enter",
     code: "Enter",
-    text: "\r",
-    unmodifiedText: "\r",
+    // text: "\r",
+    // unmodifiedText: "\r",
   });
-  await cdpSend(cdp, "Input.dispatchKeyEvent", {
-    type: "char",
-    windowsVirtualKeyCode: 13,
-    key: "Enter",
-    code: "Enter",
-    text: "\r",
-    unmodifiedText: "\r",
-  });
+  // await cdpSend(cdp, "Input.dispatchKeyEvent", {
+  //   type: "char",
+  //   windowsVirtualKeyCode: 13,
+  //   key: "Enter",
+  //   code: "Enter",
+  //   text: "\r",
+  //   unmodifiedText: "\r",
+  // });
   await cdpSend(cdp, "Input.dispatchKeyEvent", {
     type: "keyUp",
     windowsVirtualKeyCode: 13,
