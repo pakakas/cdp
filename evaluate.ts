@@ -11,7 +11,10 @@ export async function cdpEvaluate(cdp: any, expression: string) {
   if (typeof cdp.evaluate === "function") return cdp.evaluate(expression);
   if (typeof cdp.send === "function") {
     const res = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    return res?.result?.value;
+    if (res?.result?.result !== undefined) return res.result.result.value;
+    if (res?.result?.value !== undefined) return res.result.value;
+    if (res?.value !== undefined) return res.value;
+    return res;
   }
   return null;
 }

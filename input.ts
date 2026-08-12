@@ -10,24 +10,43 @@ export interface InputOptions {
 export async function submitForm(cdp: any): Promise<void> {
   await cdpEvaluate(cdp, `
     (() => {
-      const el = document.activeElement;
-      const form = (el && ((el as any).form || el.closest('form'))) || document.querySelector('form');
-      if (form) {
-        try { form.requestSubmit(); return; } catch (e) { try { form.submit(); return; } catch (e2) {} }
-      }
-      const btn = document.querySelector('button[type="submit"], [aria-label*="Search"], [aria-label*="Cari"], button[aria-label]');
-      if (btn) {
-        try { (btn as HTMLElement).click(); return; } catch (e) {}
-      }
-      if (el) {
-        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-        el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      const isVisible = (e) => {
+        try {
+          if (!e || !e.isConnected) return false;
+          if (e.type === 'hidden') return false;
+          const style = window.getComputedStyle(e);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        } catch(err) { return true; }
+      };
+
+      const inputEl = Array.from(document.querySelectorAll('textarea, input[name="q"], [role="textbox"]')).find(isVisible) || document.activeElement;
+      
+      if (inputEl) {
+        try { inputEl.focus(); } catch(e) {}
+
+        const form = inputEl.closest ? inputEl.closest('form') : null;
+        if (form) {
+          const submitBtn = form.querySelector('button[type="submit"], button[aria-label*="Search"], button[aria-label*="Cari"], button[aria-label*="search"], [role="button"][aria-label*="Search"]');
+          if (submitBtn && isVisible(submitBtn)) {
+            try { submitBtn.click(); return; } catch(e) {}
+          }
+          try { form.requestSubmit(); return; } catch (e) { try { form.submit(); return; } catch (e2) {} }
+        }
+
+        try {
+          inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          inputEl.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          inputEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        } catch(e) {}
       }
     })()
   `);
 }
 
-export async function pressEnterKey(cdp: any): Promise<void> {
+export async function pressEnterKey(cdp: any, selector?: string): Promise<void> {
+  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea, input[name="q"], input';
+  await clickTarget(cdp, targetSelector);
+
   await cdpSend(cdp, "Input.dispatchKeyEvent", {
     type: "keyDown",
     windowsVirtualKeyCode: 13,
@@ -51,7 +70,6 @@ export async function pressEnterKey(cdp: any): Promise<void> {
     code: "Enter",
   });
 
-  // Submit fallback native via fungsi submitForm
   await submitForm(cdp);
 }
 
@@ -73,12 +91,13 @@ export async function clearInput(cdp: any, selector?: string): Promise<void> {
       const els = Array.from(document.querySelectorAll(sel));
       const el = els.find(e => {
         try {
+          if (!e || !e.isConnected) return false;
+          if (e.type === 'hidden') return false;
           const style = window.getComputedStyle(e);
           if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-          const r = e.getBoundingClientRect();
-          return r.width > 0 && r.height > 0;
+          return true;
         } catch (err) {
-          return false;
+          return true;
         }
       }) || els[0] || document.activeElement;
 
@@ -95,7 +114,13 @@ export async function clearInput(cdp: any, selector?: string): Promise<void> {
   `);
 }
 
-export async function insertText(cdp: any, text: string): Promise<void> {
+export async function insertText(cdp: any, text: string, selector?: string): Promise<void> {
+  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea[aria-label="Search"], textarea, input[name="q"], input';
+  
+  // Pastikan elemen target fokus terlebih dahulu
+  await focus(cdp, targetSelector);
+
+  // Kirim via CDP Input.insertText
   await cdpSend(cdp, "Input.insertText", { text });
 
   // Verifikasi DOM activeElement terisi. Jika belum (misal di contenteditable div Google), isi via DOM event secara langsung.

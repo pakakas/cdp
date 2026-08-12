@@ -6,26 +6,28 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
     (() => {
       const isVisible = (el) => {
         try {
+          if (!el || !el.isConnected) return false;
+          if ((el as HTMLInputElement).type === 'hidden') return false;
           const style = window.getComputedStyle(el);
           if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-          const r = el.getBoundingClientRect();
-          if (r.width > 0 || r.height > 0 || el.offsetWidth > 0 || el.offsetHeight > 0) return true;
-          // Fallback aman untuk tab background / window minimized
-          return el.isConnected && style.display !== 'none';
+          return true;
         } catch (e) {
           return true;
         }
       };
 
       const findTarget = (sel) => {
-        const els = document.querySelectorAll(sel);
-        for (const el of els) {
-          if (isVisible(el)) {
-            const r = el.getBoundingClientRect();
-            return { el, r };
+        const els = Array.from(document.querySelectorAll(sel));
+        const visible = els.find(e => {
+          try {
+            const r = e.getBoundingClientRect();
+            return (r.width > 0 && r.height > 0) || (e.offsetWidth > 0 && e.offsetHeight > 0);
+          } catch (err) {
+            return false;
           }
-        }
-        return els[0] ? { el: els[0], r: els[0].getBoundingClientRect() } : null;
+        });
+        const target = visible || els[0];
+        return target ? { el: target, r: target.getBoundingClientRect() } : null;
       };
 
       const found = findTarget(${JSON.stringify(targetSelector)});
@@ -70,13 +72,31 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
   return !!pos;
 }
 
-export async function readActiveElementValue(cdp: any): Promise<string> {
+export async function readActiveElementValue(cdp: any, selector?: string): Promise<string> {
+  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea[aria-label="Search"], textarea, input[name="q"], input';
   const val: string = await cdpEvaluate(cdp, `
     (() => {
-      const el = document.activeElement;
-      if (!el) throw new Error("readActiveElementValue: no activeElement");
-      return el.value || el.textContent || el.innerText;
+      const isVisible = (e) => {
+        try {
+          if (!e || !e.isConnected) return false;
+          if (e.type === 'hidden') return false;
+          const style = window.getComputedStyle(e);
+          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+          return true;
+        } catch (err) {
+          return true;
+        }
+      };
+
+      const els = Array.from(document.querySelectorAll(${JSON.stringify(targetSelector)}));
+      const el = els.find(isVisible) || els[0] || null;
+      if (!el) return "";
+
+      const valProp = ('value' in el && typeof (el as HTMLInputElement).value === 'string') ? (el as HTMLInputElement).value : '';
+      const textProp = (el.innerText || el.textContent || '').trim();
+      
+      return (valProp && valProp.length > 0 ? valProp : textProp) || "";
     })()
   `);
-  return val;
+  return val ?? "";
 }
