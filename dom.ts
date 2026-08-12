@@ -7,7 +7,7 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
       const isVisible = (el) => {
         try {
           if (!el || !el.isConnected) return false;
-          if ((el as HTMLInputElement).type === 'hidden') return false;
+          if (el.type === 'hidden') return false;
           const style = window.getComputedStyle(el);
           if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
           return true;
@@ -35,7 +35,8 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
       const { el, r } = found;
 
       try {
-        (el as HTMLElement).focus();
+        try { el.scrollIntoView({ block: 'center' }); } catch(e){}
+        el.focus();
 
         // Atur Selection Range secara murni pada elemen target yang fokus
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
@@ -56,7 +57,8 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
             }
           } catch (e) {}
         }
-        return { x: Math.round(r.left + (r.width || 100) / 2), y: Math.round(r.top + (r.height || 100) / 2) };
+        const updatedRect = el.getBoundingClientRect();
+        return { x: Math.round(updatedRect.left + (updatedRect.width || 100) / 2), y: Math.round(updatedRect.top + (updatedRect.height || 100) / 2) };
       } catch (e) {}
       return null;
     })()
@@ -69,7 +71,7 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
     } catch (e) {}
   }
 
-  return !!pos;
+  return pos && typeof pos.x === "number" && typeof pos.y === "number" ? { x: pos.x, y: pos.y } : null;
 }
 
 export async function readActiveElementValue(cdp: any, selector?: string): Promise<string> {
