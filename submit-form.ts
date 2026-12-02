@@ -83,6 +83,6 @@ export async function submitViaNativeInput(
       logToFile("INFO", "[submitViaNativeInput] submited", { adapterName: opts?.adapterName, method: "enter_key" });
     } catch {}
   } catch (err: any) {
-    console.warn(`[Search Google Adapter] ⚠️ Failed executing CDP native mouse click / Enter key event: ${err.message}`);
+    console.warn(`[cdp] ⚠️ Failed executing CDP native mouse click / Enter key event: ${err.message}`);
   }
 }

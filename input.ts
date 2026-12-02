@@ -19,14 +19,14 @@ export async function submitForm(cdp: any): Promise<void> {
         } catch(err) { return true; }
       };
 
-      const inputEl = Array.from(document.querySelectorAll('textarea, input[name="q"], [role="textbox"]')).find(isVisible) || document.activeElement;
+      const inputEl = Array.from(document.querySelectorAll('[role="textbox"], textarea, input')).find(isVisible) || document.activeElement;
       
       if (inputEl) {
         try { inputEl.focus(); } catch(e) {}
 
         const form = inputEl.closest ? inputEl.closest('form') : null;
         if (form) {
-          const submitBtn = form.querySelector('button[type="submit"], button[aria-label*="Search"], button[aria-label*="Cari"], button[aria-label*="search"], [role="button"][aria-label*="Search"]');
+          const submitBtn = form.querySelector('button[type="submit"]');
           if (submitBtn && isVisible(submitBtn)) {
             try { submitBtn.click(); return; } catch(e) {}
           }
@@ -44,7 +44,7 @@ export async function submitForm(cdp: any): Promise<void> {
 }
 
 export async function pressEnterKey(cdp: any, selector?: string): Promise<void> {
-  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea, input[name="q"], input';
+  const targetSelector = selector || '[role="textbox"], textarea, input';
   await clickTarget(cdp, targetSelector);
 
   await cdpSend(cdp, "Input.dispatchKeyEvent", {
@@ -74,48 +74,49 @@ export async function pressEnterKey(cdp: any, selector?: string): Promise<void> 
 }
 
 export async function clickTarget(cdp: any, selector?: string): Promise<boolean> {
+  // Fokus + klik dilakukan murni via JS di dalam halaman.
+  // JANGAN pakai Input.dispatchMouseEvent: klik mouse native CDP membuat OS
+  // mengangkat window Brave ke depan dan mencuri fokus dari user.
   const pos = await focus(cdp, selector);
-  if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
-    await cdpSend(cdp, "Input.dispatchMouseEvent", { type: "mousePressed", x: pos.x, y: pos.y, button: "left", clickCount: 1 });
-    await cdpSend(cdp, "Input.dispatchMouseEvent", { type: "mouseReleased", x: pos.x, y: pos.y, button: "left", clickCount: 1 });
-    return true;
-  }
-  return false;
+  const clicked: boolean = Boolean(
+    await cdpEvaluate(cdp, `
+    (() => {
+      const sel = ${JSON.stringify(selector || '[role="textbox"], textarea, input')};
+      const els = Array.from(document.querySelectorAll(sel));
+      const el = (document.activeElement && els.includes(document.activeElement))
+        ? document.activeElement
+        : (els.find(e => { try { return e.offsetWidth > 0 || e.offsetHeight > 0; } catch(err) { return false; } }) || els[0]);
+      if (!el) return false;
+      try { el.focus(); } catch(e) {}
+      try { el.click(); } catch(e) {}
+      return true;
+    })()
+  `)
+  );
+  return clicked || Boolean(pos && typeof pos.x === "number" && typeof pos.y === "number");
 }
 
 export async function clearInput(cdp: any, selector?: string): Promise<void> {
-  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea, input[name="q"]';
+  const targetSelector = selector || '[role="textbox"], textarea, [role="combobox"], input';
   await cdpEvaluate(cdp, `
     (() => {
       const sel = ${JSON.stringify(targetSelector)};
       const els = Array.from(document.querySelectorAll(sel));
-      const el = els.find(e => {
+      for (const el of els) {
         try {
-          if (!e || !e.isConnected) return false;
-          if (e.type === 'hidden') return false;
-          const style = window.getComputedStyle(e);
-          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-          return true;
-        } catch (err) {
-          return true;
-        }
-      }) || els[0] || document.activeElement;
-
-      if (el) {
-        try { (el as HTMLElement).focus(); } catch (e) {}
-        if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
-          (el as HTMLInputElement).value = '';
-        } else if (el.getAttribute('contenteditable') === 'true' || el.getAttribute('role') === 'textbox') {
-          el.innerHTML = '';
+          if ('value' in el) el.value = '';
           el.textContent = '';
-        }
+          try { el.innerText = ''; } catch(e){}
+          try { el.innerHTML = ''; } catch(e){}
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch (e) {}
       }
     })()
   `);
 }
 
 export async function insertText(cdp: any, text: string, selector?: string): Promise<void> {
-  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea[aria-label="Search"], textarea, input[name="q"], input';
+  const targetSelector = selector || '[role="textbox"], textarea, input';
   
   // Pastikan elemen target fokus terlebih dahulu
   await focus(cdp, targetSelector);
@@ -127,7 +128,7 @@ export async function insertText(cdp: any, text: string, selector?: string): Pro
   await cdpEvaluate(cdp, `
     (() => {
       const textToSet = ${JSON.stringify(text)};
-      const el = document.activeElement || document.querySelector('[role="textbox"], textarea[name="q"], textarea, input[name="q"]');
+      const el = document.activeElement || document.querySelector('[role="textbox"], textarea, input');
       if (!el) return;
       const currentVal = el.value || el.textContent || el.innerText || '';
       if (!currentVal || currentVal.trim() === '') {

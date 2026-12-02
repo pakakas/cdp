@@ -1,7 +1,7 @@
 import { cdpEvaluate, cdpSend } from "./evaluate";
 
 export async function focus(cdp: any, selector?: string): Promise<boolean> {
-  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea[aria-label="Search"], textarea[title="Search"], textarea, input[name="q"], [role="combobox"], input';
+  const targetSelector = selector || '[role="textbox"], textarea, [role="combobox"], input';
   const pos = await cdpEvaluate(cdp, `
     (() => {
       const isVisible = (el) => {
@@ -64,18 +64,15 @@ export async function focus(cdp: any, selector?: string): Promise<boolean> {
     })()
   `);
 
-  if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
-    try {
-      await cdpSend(cdp, "Input.dispatchMouseEvent", { type: "mousePressed", x: pos.x, y: pos.y, button: "left", clickCount: 1 });
-      await cdpSend(cdp, "Input.dispatchMouseEvent", { type: "mouseReleased", x: pos.x, y: pos.y, button: "left", clickCount: 1 });
-    } catch (e) {}
-  }
+  // CATATAN: JANGAN kirim Input.dispatchMouseEvent di sini. Klik mouse native
+  // via CDP membuat OS mengangkat window Brave ke depan (mencuri fokus).
+  // Fokus sudah dilakukan murni lewat el.focus() di dalam halaman di atas.
 
   return pos && typeof pos.x === "number" && typeof pos.y === "number" ? { x: pos.x, y: pos.y } : null;
 }
 
 export async function readActiveElementValue(cdp: any, selector?: string): Promise<string> {
-  const targetSelector = selector || '[role="textbox"], textarea[name="q"], textarea[aria-label="Search"], textarea, input[name="q"], input';
+  const targetSelector = selector || '[role="textbox"], textarea, input';
   const val: string = await cdpEvaluate(cdp, `
     (() => {
       const isVisible = (e) => {
